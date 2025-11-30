@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Video Generator — Frontend</title>
+<style>
+  /* Simple modern layout */
+  :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#7c3aed;}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;background:linear-gradient(180deg,var(--bg),#071024);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px;}
+  .app{width:100%;max-width:980px;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border-radius:12px;padding:22px;box-shadow:0 10px 30px rgba(2,6,23,0.6);}
+  h1{margin:0 0 10px;font-size:1.3rem}
+  .cols{display:grid;grid-template-columns:1fr 360px;gap:18px}
+  label{font-size:0.85rem;color:var(--muted);display:block;margin-bottom:6px}
+  .field{margin-bottom:12px}
+  input[type="text"],textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;outline:none}
+  textarea{min-height:90px;resize:vertical}
+  .row{display:flex;gap:8px}
+  button{background:var(--accent);border:none;padding:10px 14px;color:white;border-radius:10px;font-weight:600;cursor:pointer}
+  .muted{color:var(--muted);font-size:0.9rem}
+  .card{background:rgba(255,255,255,0.02);padding:12px;border-radius:10px}
+  .slider{display:flex;align-items:center;gap:12px}
+  input[type="range"]{flex:1}
+  .small{font-size:0.85rem}
+  .progress{height:10px;background:rgba(255,255,255,0.04);border-radius:999px;overflow:hidden}
+  .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#5eead4);width:0%}
+  .preview{background:#020617;border-radius:8px;padding:8px;text-align:center}
+  .log{height:110px;overflow:auto;background:rgba(0,0,0,0.25);padding:8px;border-radius:8px;font-family:monospace;font-size:0.82rem}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+  .hint{font-size:0.83rem;color:var(--muted)}
+  .danger{color:#ffb4b4}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>AI Video Generator — Frontend (plug your backend)</h1>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <div class="field">
+          <label>Prompt</label>
+          <textarea id="prompt" placeholder="A hyperreal cinematic shot of a rainy neon city at night, slow camera dolly, film grain, 24fps..."></textarea>
+        </div>
+
+        <div class="row">
+          <div style="flex:1">
+            <div class="field">
+              <label>Duration (seconds)</label>
+              <input id="duration" type="number" min="1" max="30" value="6" />
+            </div>
+          </div>
+          <div style="width:130px">
+            <div class="field">
+              <label>FPS</label>
+              <input id="fps" type="number" min="1" max="60" value="12" />
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1">
+            <div class="field">
+              <label>Resolution</label>
+              <select id="resolution">
+                <option value="384x384">384 × 384 (fast)</option>
+                <option value="512x512" selected>512 × 512 (balanced)</option>
+                <option value="640x360">640 × 360 (wide)</option>
+                <option value="768x768">768 × 768 (high)</option>
+              </select>
+            </div>
+          </div>
+          <div style="width:140px">
+            <div class="field">
+              <label>Seed (empty=random)</label>
+              <input id="seed" type="text" placeholder="12345" />
+            </div>
+          </div>
+        </div>
+
+        <div class="field slider">
+          <div style="min-width:110px">
+            <label class="small">Guidance</label>
+            <div class="muted small">Controls how closely the generation follows the prompt</div>
+          </div>
+          <input id="guidance" type="range" min="1" max="30" value="7" />
+          <div style="width:40px;text-align:right" id="guidanceVal">7</div>
+        </div>
+
+        <div class="field slider">
+          <div style="min-width:110px">
+            <label class="small">Motion Strength</label>
+            <div class="muted small">How much each frame moves from previous (0-1)</div>
+          </div>
+          <input id="motion" type="range" min="0" max="100" value="30" />
+          <div style="width:40px;text-align:right" id="motionVal">0.30</div>
+        </div>
+
+        <div class="field">
+          <label>Sampling Steps</label>
+          <input id="steps" type="number" min="1" max="150" value="20" />
+        </div>
+
+        <div class="field">
+          <label>Style / Model Notes (optional)</label>
+          <input id="style" type="text" placeholder="photoreal, filmic, anime, Pixar-esque..." />
+        </div>
+
+        <div class="field">
+          <label>Reference image (optional)</label>
+          <input id="refImg" type="file" accept="image/*" />
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <button id="generate">Generate Video</button>
+          <button id="cancel" style="background:#666">Cancel</button>
+          <div style="flex:1;text-align:right" class="muted small">You'll need a backend URL to actually produce the video.</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="card">
+        <div class="field">
+          <label>Backend / API</label>
+          <input id="apiUrl" type="text" placeholder="https://your-backend.example.com/api/generate" />
+          <div class="muted small">Or use a provider (Replicate/Hugging Face) and send their URL or your local server's /api/generate endpoint.</div>
+        </div>
+        <div class="field">
+          <label>API Key (if required)</label>
+          <input id="apiKey" type="text" placeholder="Optional: Bearer token / API key" />
+        </div>
+        <div class="field">
+          <label>Request Mode</label>
+          <select id="reqMode">
+            <option value="post-json">POST JSON (default)</option>
+            <option value="multipart">Multipart (file upload)</option>
+            <option value="sse">Server-Sent Events (SSE progress)</option>
+          </select>
+        </div>
+      </div>
+
+    </div>
+
+    <div>
+      <div class="card preview">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="muted">Preview / Output</div>
+            <strong id="status">Idle</strong>
+          </div>
+          <div class="muted small">Estimated frames: <span id="frames">0</span></div>
+        </div>
+        <div style="margin-top:10px">
+          <div class="progress" aria-hidden><i id="bar"></i></div>
+        </div>
+        <div style="margin-top:10px">
+          <video id="videoOut" controls style="width:100%;border-radius:8px;background:#000"></video>
+        </div>
+        <div style="margin-top:8px" class="log" id="log">Logs show here.</div>
+        <div class="footer">
+          <div class="hint">Save as .mp4 when download appears</div>
+          <div><button id="download" style="display:none">Download</button></div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="card">
+        <div class="muted small">Notes</div>
+        <ul class="muted small">
+          <li>Front-end handles UI & file upload only — video generation needs a GPU backend or third-party API.</li>
+          <li>Use <strong>/api/generate</strong> endpoint which accepts JSON: {prompt,resolution,fps,duration,seed,guidance,steps,motion,style} and returns a downloadable video URL or streams progress.</li>
+          <li>If you want a free option: host an open-source model (Stable Video Diffusion variants) on a cheap cloud or run locally and point apiUrl to that server.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Frontend logic:
+ * - Collects user settings
+ * - Uploads optional reference image (if multipart)
+ * - Sends request to API_URL
+ * - Supports three modes: POST JSON (backend handles ref image via separate upload URL),
+ *   multipart/form-data (uploads file inline), and SSE progress (receives incremental progress)
+ *
+ * How to hook to a backend:
+ * - Your backend should expose POST /api/generate
+ * - Accept JSON body:
+ *    {
+ *      prompt, resolution, fps, duration, seed, guidance, steps, motion, style
+ *    }
+ * - And should return {status: "complete", url: "https://.../result.mp4"} when finished
+ *
+ * NOTE: For Replicate / Hugging Face style APIs you'll need to adapt headers and payload structure.
+ */
+
+const $ = id => document.getElementById(id);
+const apiUrlInput = $('apiUrl');
+const apiKeyInput = $('apiKey');
+const generateBtn = $('generate');
+const cancelBtn = $('cancel');
+const statusEl = $('status');
+const logEl = $('log');
+const bar = $('bar');
+const videoOut = $('videoOut');
+const downloadBtn = $('download');
+const framesEl = $('frames');
+
+$('guidance').addEventListener('input', e => $('guidanceVal').textContent = e.target.value);
+$('motion').addEventListener('input', e => $('motionVal').textContent = (parseInt(e.target.value)/100).toFixed(2));
+
+let abortCtrl = null;
+let lastResultUrl = null;
+
+function log(msg){ logEl.textContent += '\\n' + msg; logEl.scrollTop = logEl.scrollHeight; }
+
+function setProgress(p){
+  p = Math.max(0, Math.min(1, p));
+  bar.style.width = (p*100) + '%';
+}
+
+function estimateFrames(){
+  const fps = Number($('fps').value||12);
+  const dur = Number($('duration').value||6);
+  framesEl.textContent = (fps*dur).toString();
+}
+estimateFrames();
+$('fps').addEventListener('input', estimateFrames);
+$('duration').addEventListener('input', estimateFrames);
+
+generateBtn.addEventListener('click', async ()=>{
+  const API_ENDPOINT = apiUrlInput.value.trim();
+  if(!API_ENDPOINT){
+    alert('Please enter your backend URL (e.g. https://yourserver.com/api/generate).');
+    return;
+  }
+
+  const payload = {
+    prompt: $('prompt').value.trim(),
+    duration: Number($('duration').value),
+    fps: Number($('fps').value),
+    resolution: $('resolution').value,
+    seed: $('seed').value ? Number($('seed').value) : null,
+    guidance: Number($('guidance').value),
+    steps: Number($('steps').value),
+    motion: Number($('motion').value)/100,
+    style: $('style').value.trim()
+  };
+
+  const mode = $('reqMode').value;
+  const apiKey = apiKeyInput.value.trim();
+
+  log('Starting generation request...');
+  statusEl.textContent = 'Preparing request';
+  setProgress(0);
+  abortCtrl = new AbortController();
+
+  try {
+    if(mode === 'post-json'){
+      // Simple JSON POST; expect backend to return {status, progress?, url?}
+      const res = await fetch(API_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type':'application/json',
+          ...(apiKey?{ 'Authorization': apiKey }: {})
+        },
+        body: JSON.stringify(payload),
+        signal: abortCtrl.signal
+      });
+      if(!res.ok) throw new Error('Backend returned ' + res.status);
+      // backend may stream JSON or return final result
+      const data = await res.json();
+      handleBackendResponse(data);
+    } else if(mode === 'multipart'){
+      const form = new FormData();
+      form.append('payload', JSON.stringify(payload));
+      const f = $('refImg').files[0];
+      if(f) form.append('ref', f, f.name);
+      const res = await fetch(API_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          ...(apiKey?{ 'Authorization': apiKey }: {})
+        },
+        body: form,
+        signal: abortCtrl.signal
+      });
+      if(!res.ok) throw new Error('Backend returned ' + res.status);
+      const data = await res.json();
+      handleBackendResponse(data);
+    } else if(mode === 'sse'){
+      // Server-Sent Events: will append progress lines like: data: {"progress":0.2}
+      statusEl.textContent = 'Waiting for streaming progress...';
+      const url = new URL(API_ENDPOINT);
+      url.searchParams.set('payload', JSON.stringify(payload));
+      if(apiKey) url.searchParams.set('apiKey', apiKey);
+      const evtSource = new EventSource(url.toString());
+      evtSource.onmessage = (ev) => {
+        try{
+          const obj = JSON.parse(ev.data);
+          if(obj.progress !== undefined){
+            setProgress(obj.progress);
+            statusEl.textContent = Math.round(obj.progress*100) + '%';
+            log('Progress: ' + obj.progress);
+          }
+          if(obj.status) log('status: ' + obj.status);
+          if(obj.url){
+            lastResultUrl = obj.url;
+            finalizeResult(obj.url);
+            evtSource.close();
+          }
+        }catch(err){
+          log('SSE parse error: '+err.message);
+        }
+      };
+      evtSource.onerror = (err) => {
+        log('SSE error'); evtSource.close();
+      };
+    }
+  } catch(err){
+    if(err.name === 'AbortError'){
+      log('Request cancelled.');
+      statusEl.textContent = 'Cancelled';
+      setProgress(0);
+    } else {
+      log('Error: ' + err.message);
+      statusEl.textContent = 'Error';
+    }
+  }
+});
+
+cancelBtn.addEventListener('click', ()=>{
+  if(abortCtrl) abortCtrl.abort();
+  abortCtrl = null;
+});
+
+downloadBtn.addEventListener('click', ()=>{
+  if(!lastResultUrl) return;
+  const a = document.createElement('a');
+  a.href = lastResultUrl;
+  a.download = 'ai_video_result.mp4';
+  a.click();
+});
+
+/* expected backend response handler */
+function handleBackendResponse(data){
+  // Accept many shapes of response for compatibility
+  log('Backend response: ' + JSON.stringify(data).slice(0,200));
+  if(data.progress !== undefined) setProgress(data.progress);
+  if(data.url){
+    lastResultUrl = data.url;
+    finalizeResult(data.url);
+  } else if(data.result && data.result.url){
+    lastResultUrl = data.result.url;
+    finalizeResult(data.result.url);
+  } else if(data.status === 'queued' || data.status === 'processing'){
+    statusEl.textContent = data.status;
+    pollForResult(data.pollUrl || data.id || null);
+  } else {
+    // fallback: if backend returned a base64 blob
+    if(data.video_base64){
+      const blob = base64ToBlob(data.video_base64, 'video/mp4');
+      const url = URL.createObjectURL(blob);
+      lastResultUrl = url;
+      finalizeResult(url, true);
+    } else {
+      statusEl.textContent = 'Unexpected response';
+    }
+  }
+}
+
+async function pollForResult(pollUrlOrId){
+  statusEl.textContent = 'Polling for result...';
+  // Example: try polling every 3s for up to N times
+  const API_ENDPOINT = apiUrlInput.value.trim();
+  const apiKey = apiKeyInput.value.trim();
+  let attempts = 0;
+  while(attempts < 40){
+    attempts++;
+    try {
+      const res = await fetch(API_ENDPOINT + '/status' + (pollUrlOrId?('?id='+encodeURIComponent(pollUrlOrId)):''),
+        { headers: { ...(apiKey?{Authorization:apiKey}:{}) }});
+      if(res.ok){
+        const d = await res.json();
+        if(d.progress !== undefined) setProgress(d.progress);
+        statusEl.textContent = d.status || 'processing';
+        log('status: '+JSON.stringify(d).slice(0,120));
+        if(d.url){ lastResultUrl = d.url; finalizeResult(d.url); return; }
+        if(d.status === 'failed'){ statusEl.textContent='Failed'; log('Generation failed'); return; }
+      } else {
+        log('Polling returned ' + res.status);
+      }
+    } catch(err){ log('Poll error: ' + err.message); }
+    await new Promise(r=>setTimeout(r,3000));
+  }
+  log('Polling timed out.');
+  statusEl.textContent = 'Timed out';
+}
+
+/* show result in video tag and enable download */
+function finalizeResult(url, isObjectUrl=false){
+  statusEl.textContent = 'Complete';
+  setProgress(1);
+  videoOut.src = url;
+  downloadBtn.style.display = 'inline-block';
+  log('Result ready: ' + url);
+}
+
+/* helper: convert base64 -> blob */
+function base64ToBlob(base64, type='application/octet-stream'){
+  const bin = atob(base64);
+  let len = bin.length;
+  const arr = new Uint8Array(len);
+  for(let i=0;i<len;i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {type});
+}
+</script>
+</body>
+</html>
